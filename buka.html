@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer-when-downgrade">
+<title>Membuka toko…</title>
+<style>
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#fff7f2;color:#222}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center}
+  h1{font-size:20px;margin:0 0 8px}
+  p{margin:6px 0;color:#555;font-size:15px;max-width:340px}
+  .btn{display:block;width:100%;max-width:320px;margin:18px auto 0;padding:15px 18px;border-radius:12px;background:#ee4d2d;color:#fff;font-weight:700;font-size:17px;text-decoration:none;box-sizing:border-box}
+  .alt{display:block;margin-top:14px;color:#777;font-size:14px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="judul">Membuka toko…</h1>
+  <p id="pesan">Sebentar ya, link dibuka di aplikasi / browser HP kamu.</p>
+  <a id="buka" class="btn hide" href="#">🛒 Buka di Aplikasi</a>
+  <a id="sini" class="alt hide" href="#">Lanjut di halaman ini saja</a>
+</main>
+<script>
+/* Affiliate redirect hub.
+   Webview dalam aplikasi (Telegram/Threads/Instagram/X/Facebook/TikTok/Line) sering tidak bisa
+   membuka aplikasi marketplace dan memutus atribusi affiliate. Halaman ini mengeluarkan link
+   affiliate ASLI ke browser HP:
+   - Android in-app : intent:// -> browser bawaan HP (Chrome) -> redirect jaringan affiliate -> app
+   - iPhone in-app  : x-safari-https:// -> Safari (iOS 17+) -> redirect -> app
+   - browser biasa  : langsung ke link affiliate
+   Keamanan: hanya domain di ALLOW yang boleh dibuka (mencegah open redirect).
+   Parameter:
+     u = URL target (https, harus lolos allowlist)
+     b = URL target dalam base64url (dipakai untuk dilempar ke intent:// / x-safari-https)
+     g = kode quick link ACCESSTRADE -> https://atid.me/go/<kode>
+     m = 'web' | 'app' untuk memaksa mode
+     t = '1' untuk mode uji (tidak auto-redirect; hanya menyiapkan tombol)
+*/
+(function () {
+  var ALLOW = /(^|\.)(atid\.me|accesstrade\.co\.id|shopee\.co\.id|shope\.ee|tokopedia\.com|tokopedia\.link|tiktok\.com|lazada\.co\.id|blibli\.com)$/i;
+  var q = new URLSearchParams(location.search);
+  var g = q.get('g'), b = q.get('b'), target = null;
+  if (g && /^[A-Za-z0-9_-]{3,40}$/.test(g)) target = 'https://atid.me/go/' + g;
+  else if (b && /^[A-Za-z0-9_-]+$/.test(b)) {
+    try {
+      var pad = b.replace(/-/g, '+').replace(/_/g, '/');
+      while (pad.length % 4) pad += '=';
+      target = decodeURIComponent(escape(atob(pad)));
+    } catch (e) { target = null; }
+  } else if (q.get('u')) target = q.get('u');
+
+  var el = function (id) { return document.getElementById(id); };
+  var ok = false;
+  try {
+    var t = new URL(target);
+    ok = t.protocol === 'https:' && ALLOW.test(t.hostname);
+  } catch (e) {}
+  if (!ok) {
+    el('judul').textContent = 'Link tidak valid';
+    el('pesan').textContent = 'Kembali ke channel dan coba tombol lain ya.';
+    return;
+  }
+
+  var ua = navigator.userAgent || '';
+  var android = /Android/i.test(ua);
+  var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var inApp = /Telegram|; wv\)|FBAN|FBAV|FB_IAB|Instagram|Barcelona|Threads|Line\/|TikTok|musical_ly|Bytedance/i.test(ua);
+  if (ios && !inApp) {
+    inApp = !/Safari\//.test(ua) || !!(window.webkit && window.webkit.messageHandlers);
+  }
+  var force = q.get('m');
+
+  // Bungkus target dalam base64url agar tidak ada karakter %, &, = yang ter-decode saat
+  // dilempar lewat intent:// / x-safari-https (offset link affiliate bisa rusak kalau ke-decode).
+  var safe = target;
+  try {
+    var b64 = btoa(unescape(encodeURIComponent(target))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    safe = location.origin + location.pathname + '?m=web&b=' + b64;
+  } catch (e) {}
+
+  var appUrl = target;
+  if (android) {
+    appUrl = 'intent://' + safe.replace(/^https:\/\//, '') +
+      '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;' +
+      'S.browser_fallback_url=' + encodeURIComponent(safe) + ';end';
+  } else if (ios) {
+    appUrl = 'x-safari-' + safe;
+  }
+  el('buka').href = appUrl;
+  el('sini').href = target;
+  if (!android && !ios) el('buka').textContent = '🛒 Buka Toko';
+  window.__hub = { target: target, safe: safe, appUrl: appUrl, android: android, ios: ios, inApp: inApp };
+
+  if (q.get('t') === '1') { el('buka').classList.remove('hide'); el('sini').classList.remove('hide'); return; }
+
+  var left = false;
+  var mark = function () { if (document.hidden) left = true; };
+  document.addEventListener('visibilitychange', mark);
+  window.addEventListener('pagehide', function () { left = true; });
+  window.addEventListener('blur', function () { left = true; });
+
+  if (force === 'web' || (!inApp && force !== 'app') || (!android && !ios)) {
+    location.replace(target);
+    return;
+  }
+  location.href = appUrl;
+  setTimeout(function () {
+    el('buka').classList.remove('hide');
+    el('sini').classList.remove('hide');
+    if (left) {
+      el('judul').textContent = 'Sudah dibuka ✅';
+      el('pesan').textContent = 'Halaman ini boleh ditutup. Kalau toko belum terbuka, tekan tombol di bawah.';
+    } else {
+      el('judul').textContent = 'Buka di aplikasi';
+      el('pesan').textContent = 'Tekan tombol di bawah supaya toko terbuka di aplikasi (lebih mudah checkout).';
+    }
+  }, 1500);
+  if (ios) setTimeout(function () { if (!left && !document.hidden) location.replace(target); }, 5000);
+})();
+</script>
+</body>
+</html>
